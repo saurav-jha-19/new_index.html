@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Agent Dashboard</title>
+<style>
+body{margin:0;font-family:Arial;background:#f0f2f5}
+.container{display:flex;height:100vh}
+.sidebar{width:320px;background:#fff;border-right:1px solid #ddd;overflow-y:auto}
+.chatItem{padding:12px;border-bottom:1px solid #eee;cursor:pointer}
+.chatItem:hover{background:#f5f5f5}
+.chat{flex:1;display:flex;flex-direction:column}
+.header{padding:10px;background:#075e54;color:#fff}
+.messages{flex:1;padding:15px;overflow-y:auto;background:#ece5dd}
+.msg{max-width:70%;margin-bottom:10px;padding:8px;border-radius:6px}
+.left{background:#fff}
+.right{background:#dcf8c6;margin-left:auto}
+.input{display:flex;padding:10px;background:#fff}
+input{flex:1;padding:8px;border-radius:20px;border:1px solid #ccc}
+button{margin-left:8px;padding:8px 14px;border:none;background:#25d366;color:#fff;border-radius:20px}
+</style>
+</head>
+
+<body>
+<div class="container">
+  <div class="sidebar" id="chatList"></div>
+
+  <div class="chat">
+    <div class="header" id="chatHeader">Select a chat</div>
+    <div class="messages" id="messages"></div>
+    <div class="input">
+      <input id="msgInput" placeholder="Type reply..." />
+      <button onclick="sendMsg()">Send</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-auth.js";
+import { getFirestore, collection, query, where, onSnapshot, addDoc, orderBy } 
+from "https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCW5bUI49T9RiBcfEa5NV71AYhgezFQvy8",
+  authDomain: "yagnamartchat.firebaseapp.com",
+  projectId: "yagnamartchat",
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const params = new URLSearchParams(location.search);
+const agentHandle = params.get("handle");
+let activeChatId = null;
+
+signInAnonymously(auth);
+
+const chatList = document.getElementById("chatList");
+const messagesBox = document.getElementById("messages");
+const header = document.getElementById("chatHeader");
+
+const q = query(collection(db,"chats"), where("agentHandle","==",agentHandle));
+onSnapshot(q, snap=>{
+  chatList.innerHTML="";
+  snap.forEach(doc=>{
+    const d = doc.data();
+    const div = document.createElement("div");
+    div.className="chatItem";
+    div.innerText = d.userName || "New User";
+    div.onclick=()=>openChat(doc.id,d.userName);
+    chatList.appendChild(div);
+  });
+});
+
+function openChat(id,name){
+  activeChatId=id;
+  header.innerText=name;
+  messagesBox.innerHTML="";
+  const mq=query(
+    collection(db,"chats",id,"messages"),
+    orderBy("createdAt")
+  );
+  onSnapshot(mq,s=>{
+    messagesBox.innerHTML="";
+    s.forEach(m=>{
+      const d=m.data();
+      const div=document.createElement("div");
+      div.className="msg "+(d.senderRole==="agent"?"right":"left");
+      div.innerText=d.text;
+      messagesBox.appendChild(div);
+    });
+    messagesBox.scrollTop=messagesBox.scrollHeight;
+  });
+}
+
+window.sendMsg=async ()=>{
+  if(!activeChatId) return;
+  const input=document.getElementById("msgInput");
+  if(!input.value.trim()) return;
+  await addDoc(collection(db,"chats",activeChatId,"messages"),{
+    text:input.value,
+    senderRole:"agent",
+    createdAt:new Date()
+  });
+  input.value="";
+};
+</script>
+</body>
+</html>
